@@ -165,6 +165,43 @@ void crear_paciente(Paciente *p, int fd_cliente) {
     write(fd_cliente, &resultado, sizeof(int));
 }
 
+
+
+void verificar_paciente(int num_exp, int fd_cliente) {
+    MYSQL_RES *resultado;
+    MYSQL_ROW fila;
+    char query[200];
+    int existe = 0;
+    Paciente p;
+    
+    sprintf(query, "SELECT * FROM PACIENTE WHERE num_exp=%d", num_exp);
+    
+    if (mysql_query(conexion, query) == 0) {
+        resultado = mysql_store_result(conexion);
+        if (mysql_num_rows(resultado) > 0) {
+            existe = 1;
+            fila = mysql_fetch_row(resultado);
+            p.num_exp = atoi(fila[0]);
+            strcpy(p.nombre, fila[1]);
+            strcpy(p.apellidos, fila[2]);
+            strcpy(p.fecha_nac, fila[3]);
+            p.edad = atoi(fila[4]);
+            strcpy(p.direccion, fila[5] ? fila[5] : "");
+            p.peso = fila[6] ? atof(fila[6]) : 0.0;
+            p.estatura = fila[7] ? atof(fila[7]) : 0.0;
+            p.sexo = fila[8][0];
+        }
+        mysql_free_result(resultado);
+    }
+    
+    write(fd_cliente, &existe, sizeof(int));
+    if (existe) {
+        write(fd_cliente, &p, sizeof(Paciente));
+    }
+    
+    printf("[SERVIDOR] Verificación paciente %d: %s\n", num_exp, existe ? "EXISTE" : "NO EXISTE");
+}
+
 void leer_pacientes(int fd_cliente) {
     MYSQL_RES *resultado;
     MYSQL_ROW fila;
@@ -339,6 +376,41 @@ void eliminar_telefono(int id_telefono, int fd_cliente) {
     }
     
     write(fd_cliente, &resultado, sizeof(int));
+}
+
+
+
+void verificar_medico(int num_ced, int fd_cliente) {
+    MYSQL_RES *resultado;
+    MYSQL_ROW fila;
+    char query[200];
+    int existe = 0;
+    Medico m;
+    
+    sprintf(query, "SELECT * FROM MEDICO WHERE num_ced=%d", num_ced);
+    
+    if (mysql_query(conexion, query) == 0) {
+        resultado = mysql_store_result(conexion);
+        if (mysql_num_rows(resultado) > 0) {
+            existe = 1;
+            fila = mysql_fetch_row(resultado);
+            m.num_ced = atoi(fila[0]);
+            strcpy(m.nombre, fila[1]);
+            strcpy(m.apellidos, fila[2]);
+            strcpy(m.fecha_nac, fila[3]);
+            m.edad = atoi(fila[4]);
+            strcpy(m.direccion, fila[5] ? fila[5] : "");
+            strcpy(m.especialidad, fila[6]);
+        }
+        mysql_free_result(resultado);
+    }
+    
+    write(fd_cliente, &existe, sizeof(int));
+    if (existe) {
+        write(fd_cliente, &m, sizeof(Medico));
+    }
+    
+    printf("[SERVIDOR] Verificación médico %d: %s\n", num_ced, existe ? "EXISTE" : "NO EXISTE");
 }
 
 // ========== OPERACIONES MÉDICOS ==========
@@ -521,6 +593,71 @@ void eliminar_asignacion(int id_relacion, int fd_cliente) {
     }
     
     write(fd_cliente, &resultado, sizeof(int));
+}
+
+
+
+void verificar_medicamento(int num_med, int fd_cliente) {
+    MYSQL_RES *resultado;
+    MYSQL_ROW fila;
+    char query[200];
+    int existe = 0;
+    Medicamento med;
+    
+    sprintf(query, "SELECT * FROM MEDICAMENTOS WHERE num_med=%d", num_med);
+    
+    if (mysql_query(conexion, query) == 0) {
+        resultado = mysql_store_result(conexion);
+        if (mysql_num_rows(resultado) > 0) {
+            existe = 1;
+            fila = mysql_fetch_row(resultado);
+            med.num_med = atoi(fila[0]);
+            strcpy(med.nombre, fila[1]);
+            strcpy(med.descrip, fila[2] ? fila[2] : "");
+            strcpy(med.presentacion, fila[3] ? fila[3] : "");
+            strcpy(med.fecha_caducidad, fila[4]);
+            med.cantidad = atoi(fila[5]);
+        }
+        mysql_free_result(resultado);
+    }
+    
+    write(fd_cliente, &existe, sizeof(int));
+    if (existe) {
+        write(fd_cliente, &med, sizeof(Medicamento));
+    }
+    
+    printf("[SERVIDOR] Verificación medicamento %d: %s\n", num_med, existe ? "EXISTE" : "NO EXISTE");
+}
+
+void verificar_receta(int folio, int fd_cliente) {
+    MYSQL_RES *resultado;
+    MYSQL_ROW fila;
+    char query[200];
+    int existe = 0;
+    Receta r;
+    
+    sprintf(query, "SELECT * FROM RECETA WHERE folio=%d", folio);
+    
+    if (mysql_query(conexion, query) == 0) {
+        resultado = mysql_store_result(conexion);
+        if (mysql_num_rows(resultado) > 0) {
+            existe = 1;
+            fila = mysql_fetch_row(resultado);
+            r.folio = atoi(fila[0]);
+            strcpy(r.fecha_receta, fila[1]);
+            strcpy(r.lugar, fila[2]);
+            r.num_exp = atoi(fila[3]);
+            r.num_ced = atoi(fila[4]);
+        }
+        mysql_free_result(resultado);
+    }
+    
+    write(fd_cliente, &existe, sizeof(int));
+    if (existe) {
+        write(fd_cliente, &r, sizeof(Receta));
+    }
+    
+    printf("[SERVIDOR] Verificación receta %d: %s\n", folio, existe ? "EXISTE" : "NO EXISTE");
 }
 
 // ========== OPERACIONES MEDICAMENTOS ==========
@@ -795,6 +932,8 @@ void procesar_mensaje(Mensaje *msg, int fd_cliente) {
             actualizar_paciente(&msg->datos.paciente, fd_cliente);
         else if (strcmp(msg->operacion, "DELETE") == 0)
             eliminar_paciente(msg->id, fd_cliente);
+        else if (strcmp(msg->operacion, "VERIFY") == 0)
+            verificar_paciente(msg->id, fd_cliente);
     }
     else if (strcmp(msg->entidad, "TELEFONO") == 0) {
         if (strcmp(msg->operacion, "CREATE") == 0)
@@ -813,6 +952,8 @@ void procesar_mensaje(Mensaje *msg, int fd_cliente) {
             actualizar_medico(&msg->datos.medico, fd_cliente);
         else if (strcmp(msg->operacion, "DELETE") == 0)
             eliminar_medico(msg->id, fd_cliente);
+        else if (strcmp(msg->operacion, "VERIFY") == 0)
+            verificar_medico(msg->id, fd_cliente);
     }
     else if (strcmp(msg->entidad, "PACIENTE_MEDICO") == 0) {
         if (strcmp(msg->operacion, "CREATE") == 0)
@@ -831,6 +972,8 @@ void procesar_mensaje(Mensaje *msg, int fd_cliente) {
             actualizar_medicamento(&msg->datos.medicamento, fd_cliente);
         else if (strcmp(msg->operacion, "DELETE") == 0)
             eliminar_medicamento(msg->id, fd_cliente);
+        else if (strcmp(msg->operacion, "VERIFY") == 0)
+            verificar_medicamento(msg->id, fd_cliente);
     }
     else if (strcmp(msg->entidad, "RECETA") == 0) {
         if (strcmp(msg->operacion, "CREATE") == 0)
@@ -841,6 +984,8 @@ void procesar_mensaje(Mensaje *msg, int fd_cliente) {
             actualizar_receta(&msg->datos.receta, fd_cliente);
         else if (strcmp(msg->operacion, "DELETE") == 0)
             eliminar_receta(msg->id, fd_cliente);
+        else if (strcmp(msg->operacion, "VERIFY") == 0)
+            verificar_receta(msg->id, fd_cliente);
     }
     else if (strcmp(msg->entidad, "DET_RECETA") == 0) {
         if (strcmp(msg->operacion, "CREATE") == 0)

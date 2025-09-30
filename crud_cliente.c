@@ -152,7 +152,7 @@ void mostrar_menu_entidad(char* entidad) {
 
 void crear_paciente() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe;
     
     strcpy(msg.operacion, "CREATE");
     strcpy(msg.entidad, "PACIENTE");
@@ -160,15 +160,43 @@ void crear_paciente() {
     printf("\n--- CREAR NUEVO PACIENTE ---\n");
     printf("Número de expediente: ");
     scanf("%d", &msg.datos.paciente.num_exp);
+    
+    // Verificar si ya existe
+    Mensaje msg_verify;
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "PACIENTE");
+    msg_verify.id = msg.datos.paciente.num_exp;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (existe) {
+        Paciente p_temp;
+        read(fd_cliente, &p_temp, sizeof(Paciente));
+        printf("\n✗ Error: Ya existe un paciente con expediente %d\n", msg.datos.paciente.num_exp);
+        printf("   Nombre: %s %s\n", p_temp.nombre, p_temp.apellidos);
+        return;
+    }
+    
     limpiar_buffer();
     
     printf("Nombre: ");
     fgets(msg.datos.paciente.nombre, 51, stdin);
     msg.datos.paciente.nombre[strcspn(msg.datos.paciente.nombre, "\n")] = 0;
     
+    if (strlen(msg.datos.paciente.nombre) == 0) {
+        printf("\n✗ Error: El nombre no puede estar vacío\n");
+        return;
+    }
+    
     printf("Apellidos: ");
     fgets(msg.datos.paciente.apellidos, 101, stdin);
     msg.datos.paciente.apellidos[strcspn(msg.datos.paciente.apellidos, "\n")] = 0;
+    
+    if (strlen(msg.datos.paciente.apellidos) == 0) {
+        printf("\n✗ Error: Los apellidos no pueden estar vacíos\n");
+        return;
+    }
     
     printf("Fecha de nacimiento (YYYY-MM-DD): ");
     scanf("%s", msg.datos.paciente.fecha_nac);
@@ -181,11 +209,26 @@ void crear_paciente() {
     printf("Peso (kg): ");
     scanf("%f", &msg.datos.paciente.peso);
     
+    if (msg.datos.paciente.peso <= 0 || msg.datos.paciente.peso > 500) {
+        printf("\n✗ Error: Peso inválido (debe estar entre 1 y 500 kg)\n");
+        return;
+    }
+    
     printf("Estatura (m): ");
     scanf("%f", &msg.datos.paciente.estatura);
     
+    if (msg.datos.paciente.estatura <= 0 || msg.datos.paciente.estatura > 3.0) {
+        printf("\n✗ Error: Estatura inválida (debe estar entre 0.1 y 3.0 m)\n");
+        return;
+    }
+    
     printf("Sexo (M/F): ");
     scanf(" %c", &msg.datos.paciente.sexo);
+    
+    if (msg.datos.paciente.sexo != 'M' && msg.datos.paciente.sexo != 'F') {
+        printf("\n✗ Error: Sexo inválido (debe ser M o F)\n");
+        return;
+    }
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -193,7 +236,7 @@ void crear_paciente() {
     if (resultado) {
         printf("\n✓ Paciente creado exitosamente\n");
     } else {
-        printf("\n✗ Error al crear paciente\n");
+        printf("\n✗ Error al crear paciente (verifique que el paciente sea mayor de 18 años)\n");
     }
 }
 
@@ -229,35 +272,101 @@ void listar_pacientes() {
 }
 
 void actualizar_paciente() {
-    Mensaje msg;
-    int resultado;
-    
-    strcpy(msg.operacion, "UPDATE");
-    strcpy(msg.entidad, "PACIENTE");
+    Mensaje msg, msg_verify;
+    int resultado, existe;
+    char respuesta;
+    Paciente p_actual;
     
     printf("\n--- ACTUALIZAR PACIENTE ---\n");
     printf("Número de expediente: ");
     scanf("%d", &msg.datos.paciente.num_exp);
+    
+    // Verificar si existe el paciente
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "PACIENTE");
+    msg_verify.id = msg.datos.paciente.num_exp;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (!existe) {
+        printf("\n✗ Error: No existe el paciente con expediente %d\n", msg.datos.paciente.num_exp);
+        return;
+    }
+    
+    // Leer y mostrar datos actuales
+    read(fd_cliente, &p_actual, sizeof(Paciente));
+    
+    printf("\n┌────────────────────────────────────────┐\n");
+    printf("│ DATOS ACTUALES DEL PACIENTE:          │\n");
+    printf("├────────────────────────────────────────┤\n");
+    printf("│ Expediente: %-27d│\n", p_actual.num_exp);
+    printf("│ Nombre:     %-27s│\n", p_actual.nombre);
+    printf("│ Apellidos:  %-27s│\n", p_actual.apellidos);
+    printf("│ Peso:       %-24.1f kg│\n", p_actual.peso);
+    printf("│ Estatura:   %-24.2f m │\n", p_actual.estatura);
+    printf("│ Dirección:  %-27s│\n", p_actual.direccion);
+    printf("└────────────────────────────────────────┘\n");
+    
     limpiar_buffer();
     
-    printf("Nuevo nombre: ");
-    fgets(msg.datos.paciente.nombre, 51, stdin);
-    msg.datos.paciente.nombre[strcspn(msg.datos.paciente.nombre, "\n")] = 0;
+    strcpy(msg.operacion, "UPDATE");
+    strcpy(msg.entidad, "PACIENTE");
     
-    printf("Nuevos apellidos: ");
-    fgets(msg.datos.paciente.apellidos, 101, stdin);
-    msg.datos.paciente.apellidos[strcspn(msg.datos.paciente.apellidos, "\n")] = 0;
+    // Inicializar con valores vacíos
+    strcpy(msg.datos.paciente.nombre, "");
+    strcpy(msg.datos.paciente.apellidos, "");
+    strcpy(msg.datos.paciente.direccion, "");
+    msg.datos.paciente.peso = 0;
+    msg.datos.paciente.estatura = 0;
     
-    printf("Nuevo peso (kg): ");
-    scanf("%f", &msg.datos.paciente.peso);
+    printf("\n¿Qué campos desea actualizar?\n");
+    printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
     
-    printf("Nueva estatura (m): ");
-    scanf("%f", &msg.datos.paciente.estatura);
+    printf("¿Actualizar nombre? (s/n): ");
+    scanf("%c", &respuesta);
     limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevo nombre: ");
+        fgets(msg.datos.paciente.nombre, 51, stdin);
+        msg.datos.paciente.nombre[strcspn(msg.datos.paciente.nombre, "\n")] = 0;
+    }
     
-    printf("Nueva dirección: ");
-    fgets(msg.datos.paciente.direccion, 201, stdin);
-    msg.datos.paciente.direccion[strcspn(msg.datos.paciente.direccion, "\n")] = 0;
+    printf("¿Actualizar apellidos? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevos apellidos: ");
+        fgets(msg.datos.paciente.apellidos, 101, stdin);
+        msg.datos.paciente.apellidos[strcspn(msg.datos.paciente.apellidos, "\n")] = 0;
+    }
+    
+    printf("¿Actualizar peso? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevo peso (kg): ");
+        scanf("%f", &msg.datos.paciente.peso);
+        limpiar_buffer();
+    }
+    
+    printf("¿Actualizar estatura? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva estatura (m): ");
+        scanf("%f", &msg.datos.paciente.estatura);
+        limpiar_buffer();
+    }
+    
+    printf("¿Actualizar dirección? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva dirección: ");
+        fgets(msg.datos.paciente.direccion, 201, stdin);
+        msg.datos.paciente.direccion[strcspn(msg.datos.paciente.direccion, "\n")] = 0;
+    }
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -271,21 +380,49 @@ void actualizar_paciente() {
 
 void eliminar_paciente() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe;
     char confirmacion;
-    
-    strcpy(msg.operacion, "DELETE");
-    strcpy(msg.entidad, "PACIENTE");
+    Paciente p;
     
     printf("\n--- ELIMINAR PACIENTE ---\n");
     printf("Número de expediente: ");
     scanf("%d", &msg.id);
     
-    printf("¿Está seguro? (s/n): ");
+    // Verificar si existe
+    strcpy(msg.operacion, "VERIFY");
+    strcpy(msg.entidad, "PACIENTE");
+    
+    write(fd_servidor, &msg, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (!existe) {
+        printf("\n✗ Error: No existe el paciente con expediente %d\n", msg.id);
+        return;
+    }
+    
+    // Leer datos del paciente
+    read(fd_cliente, &p, sizeof(Paciente));
+    
+    printf("\n┌────────────────────────────────────────┐\n");
+    printf("│ PACIENTE A ELIMINAR:                   │\n");
+    printf("├────────────────────────────────────────┤\n");
+    printf("│ Expediente: %-27d│\n", p.num_exp);
+    printf("│ Nombre:     %-27s│\n", p.nombre);
+    printf("│ Apellidos:  %-27s│\n", p.apellidos);
+    printf("│ Edad:       %-27d│\n", p.edad);
+    printf("└────────────────────────────────────────┘\n");
+    
+    printf("\n⚠️  ADVERTENCIA: Esta acción eliminará también:\n");
+    printf("   - Todos los teléfonos del paciente\n");
+    printf("   - Asignaciones con médicos\n");
+    printf("   - Recetas asociadas\n");
+    
+    printf("\n¿Está COMPLETAMENTE seguro de eliminar este paciente? (s/n): ");
     limpiar_buffer();
     scanf("%c", &confirmacion);
     
     if (confirmacion == 's' || confirmacion == 'S') {
+        strcpy(msg.operacion, "DELETE");
         write(fd_servidor, &msg, sizeof(Mensaje));
         read(fd_cliente, &resultado, sizeof(int));
         
@@ -301,7 +438,7 @@ void eliminar_paciente() {
 
 void crear_telefono() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe;
     
     strcpy(msg.operacion, "CREATE");
     strcpy(msg.entidad, "TELEFONO");
@@ -309,15 +446,50 @@ void crear_telefono() {
     printf("\n--- AGREGAR TELÉFONO ---\n");
     printf("Número de expediente del paciente: ");
     scanf("%d", &msg.datos.telefono.num_exp);
+    
+    // Verificar que el paciente exista
+    Mensaje msg_verify;
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "PACIENTE");
+    msg_verify.id = msg.datos.telefono.num_exp;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (!existe) {
+        printf("\n✗ Error: No existe el paciente con expediente %d\n", msg.datos.telefono.num_exp);
+        printf("   Debe crear primero el paciente antes de agregar teléfonos\n");
+        return;
+    }
+    
+    Paciente p_temp;
+    read(fd_cliente, &p_temp, sizeof(Paciente));
+    printf("   Paciente: %s %s\n", p_temp.nombre, p_temp.apellidos);
+    
     limpiar_buffer();
     
     printf("Teléfono: ");
     fgets(msg.datos.telefono.telefono, 21, stdin);
     msg.datos.telefono.telefono[strcspn(msg.datos.telefono.telefono, "\n")] = 0;
     
+    if (strlen(msg.datos.telefono.telefono) < 7) {
+        printf("\n✗ Error: Teléfono inválido (mínimo 7 dígitos)\n");
+        return;
+    }
+    
     printf("Tipo (personal/trabajo/casa/emergencia): ");
     fgets(msg.datos.telefono.tipo_telefono, 21, stdin);
     msg.datos.telefono.tipo_telefono[strcspn(msg.datos.telefono.tipo_telefono, "\n")] = 0;
+    
+    // Validar tipo de teléfono
+    if (strcmp(msg.datos.telefono.tipo_telefono, "personal") != 0 &&
+        strcmp(msg.datos.telefono.tipo_telefono, "trabajo") != 0 &&
+        strcmp(msg.datos.telefono.tipo_telefono, "casa") != 0 &&
+        strcmp(msg.datos.telefono.tipo_telefono, "emergencia") != 0) {
+        printf("\n✗ Error: Tipo de teléfono inválido\n");
+        printf("   Tipos válidos: personal, trabajo, casa, emergencia\n");
+        return;
+    }
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -471,6 +643,7 @@ void listar_medicos() {
 void actualizar_medico() {
     Mensaje msg;
     int resultado;
+    char respuesta;
     
     strcpy(msg.operacion, "UPDATE");
     strcpy(msg.entidad, "MEDICO");
@@ -480,21 +653,50 @@ void actualizar_medico() {
     scanf("%d", &msg.datos.medico.num_ced);
     limpiar_buffer();
     
-    printf("Nuevo nombre: ");
-    fgets(msg.datos.medico.nombre, 51, stdin);
-    msg.datos.medico.nombre[strcspn(msg.datos.medico.nombre, "\n")] = 0;
+    // Inicializar con valores vacíos
+    strcpy(msg.datos.medico.nombre, "");
+    strcpy(msg.datos.medico.apellidos, "");
+    strcpy(msg.datos.medico.direccion, "");
+    strcpy(msg.datos.medico.especialidad, "");
     
-    printf("Nuevos apellidos: ");
-    fgets(msg.datos.medico.apellidos, 101, stdin);
-    msg.datos.medico.apellidos[strcspn(msg.datos.medico.apellidos, "\n")] = 0;
+    printf("\n¿Qué campos desea actualizar?\n");
+    printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
     
-    printf("Nueva dirección: ");
-    fgets(msg.datos.medico.direccion, 201, stdin);
-    msg.datos.medico.direccion[strcspn(msg.datos.medico.direccion, "\n")] = 0;
+    printf("¿Actualizar nombre? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevo nombre: ");
+        fgets(msg.datos.medico.nombre, 51, stdin);
+        msg.datos.medico.nombre[strcspn(msg.datos.medico.nombre, "\n")] = 0;
+    }
     
-    printf("Nueva especialidad: ");
-    fgets(msg.datos.medico.especialidad, 51, stdin);
-    msg.datos.medico.especialidad[strcspn(msg.datos.medico.especialidad, "\n")] = 0;
+    printf("¿Actualizar apellidos? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevos apellidos: ");
+        fgets(msg.datos.medico.apellidos, 101, stdin);
+        msg.datos.medico.apellidos[strcspn(msg.datos.medico.apellidos, "\n")] = 0;
+    }
+    
+    printf("¿Actualizar dirección? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva dirección: ");
+        fgets(msg.datos.medico.direccion, 201, stdin);
+        msg.datos.medico.direccion[strcspn(msg.datos.medico.direccion, "\n")] = 0;
+    }
+    
+    printf("¿Actualizar especialidad? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva especialidad: ");
+        fgets(msg.datos.medico.especialidad, 51, stdin);
+        msg.datos.medico.especialidad[strcspn(msg.datos.medico.especialidad, "\n")] = 0;
+    }
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -508,21 +710,48 @@ void actualizar_medico() {
 
 void eliminar_medico() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe;
     char confirmacion;
-    
-    strcpy(msg.operacion, "DELETE");
-    strcpy(msg.entidad, "MEDICO");
+    Medico m;
     
     printf("\n--- ELIMINAR MÉDICO ---\n");
     printf("Número de cédula: ");
     scanf("%d", &msg.id);
     
-    printf("¿Está seguro? (s/n): ");
+    // Verificar si existe
+    strcpy(msg.operacion, "VERIFY");
+    strcpy(msg.entidad, "MEDICO");
+    
+    write(fd_servidor, &msg, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (!existe) {
+        printf("\n✗ Error: No existe el médico con cédula %d\n", msg.id);
+        return;
+    }
+    
+    // Leer datos del médico
+    read(fd_cliente, &m, sizeof(Medico));
+    
+    printf("\n┌────────────────────────────────────────┐\n");
+    printf("│ MÉDICO A ELIMINAR:                     │\n");
+    printf("├────────────────────────────────────────┤\n");
+    printf("│ Cédula:        %-24d│\n", m.num_ced);
+    printf("│ Nombre:        %-24s│\n", m.nombre);
+    printf("│ Apellidos:     %-24s│\n", m.apellidos);
+    printf("│ Especialidad:  %-24s│\n", m.especialidad);
+    printf("└────────────────────────────────────────┘\n");
+    
+    printf("\n⚠️  ADVERTENCIA: Esta acción eliminará también:\n");
+    printf("   - Asignaciones con pacientes\n");
+    printf("   - Recetas generadas por este médico\n");
+    
+    printf("\n¿Está COMPLETAMENTE seguro de eliminar este médico? (s/n): ");
     limpiar_buffer();
     scanf("%c", &confirmacion);
     
     if (confirmacion == 's' || confirmacion == 'S') {
+        strcpy(msg.operacion, "DELETE");
         write(fd_servidor, &msg, sizeof(Mensaje));
         read(fd_cliente, &resultado, sizeof(int));
         
@@ -538,7 +767,9 @@ void eliminar_medico() {
 
 void asignar_medico() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe_pac, existe_med;
+    Paciente p;
+    Medico m;
     
     strcpy(msg.operacion, "CREATE");
     strcpy(msg.entidad, "PACIENTE_MEDICO");
@@ -547,11 +778,45 @@ void asignar_medico() {
     printf("Número de expediente del paciente: ");
     scanf("%d", &msg.datos.pac_med.num_exp);
     
+    // Verificar que el paciente exista
+    Mensaje msg_verify;
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "PACIENTE");
+    msg_verify.id = msg.datos.pac_med.num_exp;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe_pac, sizeof(int));
+    
+    if (!existe_pac) {
+        printf("\n✗ Error: No existe el paciente con expediente %d\n", msg.datos.pac_med.num_exp);
+        return;
+    }
+    
+    read(fd_cliente, &p, sizeof(Paciente));
+    printf("   Paciente: %s %s\n", p.nombre, p.apellidos);
+    
     printf("Número de cédula del médico: ");
     scanf("%d", &msg.datos.pac_med.num_ced);
+    
+    // Verificar que el médico exista
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "MEDICO");
+    msg_verify.id = msg.datos.pac_med.num_ced;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe_med, sizeof(int));
+    
+    if (!existe_med) {
+        printf("\n✗ Error: No existe el médico con cédula %d\n", msg.datos.pac_med.num_ced);
+        return;
+    }
+    
+    read(fd_cliente, &m, sizeof(Medico));
+    printf("   Médico: %s %s (%s)\n", m.nombre, m.apellidos, m.especialidad);
+    
     limpiar_buffer();
     
-    printf("Fecha de asignación (YYYY-MM-DD, Enter para hoy): ");
+    printf("\nFecha de asignación (YYYY-MM-DD, Enter para hoy): ");
     fgets(msg.datos.pac_med.fecha_asignacion, 11, stdin);
     if (strlen(msg.datos.pac_med.fecha_asignacion) <= 1) {
         time_t t = time(NULL);
@@ -570,7 +835,7 @@ void asignar_medico() {
     if (resultado) {
         printf("\n✓ Médico asignado exitosamente\n");
     } else {
-        printf("\n✗ Error al asignar médico\n");
+        printf("\n✗ Error al asignar médico (puede que ya exista esta asignación)\n");
     }
 }
 
@@ -710,6 +975,7 @@ void listar_medicamentos() {
 void actualizar_medicamento() {
     Mensaje msg;
     int resultado;
+    char respuesta;
     
     strcpy(msg.operacion, "UPDATE");
     strcpy(msg.entidad, "MEDICAMENTO");
@@ -719,20 +985,50 @@ void actualizar_medicamento() {
     scanf("%d", &msg.datos.medicamento.num_med);
     limpiar_buffer();
     
-    printf("Nuevo nombre: ");
-    fgets(msg.datos.medicamento.nombre, 101, stdin);
-    msg.datos.medicamento.nombre[strcspn(msg.datos.medicamento.nombre, "\n")] = 0;
+    // Inicializar con valores vacíos
+    strcpy(msg.datos.medicamento.nombre, "");
+    strcpy(msg.datos.medicamento.descrip, "");
+    strcpy(msg.datos.medicamento.presentacion, "");
+    msg.datos.medicamento.cantidad = -1; // -1 indica que no se actualiza
     
-    printf("Nueva descripción: ");
-    fgets(msg.datos.medicamento.descrip, 501, stdin);
-    msg.datos.medicamento.descrip[strcspn(msg.datos.medicamento.descrip, "\n")] = 0;
+    printf("\n¿Qué campos desea actualizar?\n");
+    printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
     
-    printf("Nueva presentación: ");
-    fgets(msg.datos.medicamento.presentacion, 51, stdin);
-    msg.datos.medicamento.presentacion[strcspn(msg.datos.medicamento.presentacion, "\n")] = 0;
+    printf("¿Actualizar nombre? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nuevo nombre: ");
+        fgets(msg.datos.medicamento.nombre, 101, stdin);
+        msg.datos.medicamento.nombre[strcspn(msg.datos.medicamento.nombre, "\n")] = 0;
+    }
     
-    printf("Nueva cantidad: ");
-    scanf("%d", &msg.datos.medicamento.cantidad);
+    printf("¿Actualizar descripción? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva descripción: ");
+        fgets(msg.datos.medicamento.descrip, 501, stdin);
+        msg.datos.medicamento.descrip[strcspn(msg.datos.medicamento.descrip, "\n")] = 0;
+    }
+    
+    printf("¿Actualizar presentación? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva presentación: ");
+        fgets(msg.datos.medicamento.presentacion, 51, stdin);
+        msg.datos.medicamento.presentacion[strcspn(msg.datos.medicamento.presentacion, "\n")] = 0;
+    }
+    
+    printf("¿Actualizar cantidad? (s/n): ");
+    scanf("%c", &respuesta);
+    limpiar_buffer();
+    if (respuesta == 's' || respuesta == 'S') {
+        printf("Nueva cantidad: ");
+        scanf("%d", &msg.datos.medicamento.cantidad);
+        limpiar_buffer();
+    }
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -746,21 +1042,47 @@ void actualizar_medicamento() {
 
 void eliminar_medicamento() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe;
     char confirmacion;
-    
-    strcpy(msg.operacion, "DELETE");
-    strcpy(msg.entidad, "MEDICAMENTO");
+    Medicamento med;
     
     printf("\n--- ELIMINAR MEDICAMENTO ---\n");
     printf("Número de medicamento: ");
     scanf("%d", &msg.id);
     
-    printf("¿Está seguro? (s/n): ");
+    // Verificar si existe
+    strcpy(msg.operacion, "VERIFY");
+    strcpy(msg.entidad, "MEDICAMENTO");
+    
+    write(fd_servidor, &msg, sizeof(Mensaje));
+    read(fd_cliente, &existe, sizeof(int));
+    
+    if (!existe) {
+        printf("\n✗ Error: No existe el medicamento con número %d\n", msg.id);
+        return;
+    }
+    
+    // Leer datos del medicamento
+    read(fd_cliente, &med, sizeof(Medicamento));
+    
+    printf("\n┌────────────────────────────────────────────┐\n");
+    printf("│ MEDICAMENTO A ELIMINAR:                    │\n");
+    printf("├────────────────────────────────────────────┤\n");
+    printf("│ Número:        %-28d│\n", med.num_med);
+    printf("│ Nombre:        %-28s│\n", med.nombre);
+    printf("│ Presentación:  %-28s│\n", med.presentacion);
+    printf("│ Cantidad:      %-28d│\n", med.cantidad);
+    printf("└────────────────────────────────────────────┘\n");
+    
+    printf("\n⚠️  ADVERTENCIA: Esta acción eliminará el medicamento\n");
+    printf("   del inventario y de todas las recetas que lo contengan.\n");
+    
+    printf("\n¿Está seguro de eliminar este medicamento? (s/n): ");
     limpiar_buffer();
     scanf("%c", &confirmacion);
     
     if (confirmacion == 's' || confirmacion == 'S') {
+        strcpy(msg.operacion, "DELETE");
         write(fd_servidor, &msg, sizeof(Mensaje));
         read(fd_cliente, &resultado, sizeof(int));
         
@@ -776,7 +1098,9 @@ void eliminar_medicamento() {
 
 void crear_receta() {
     Mensaje msg;
-    int resultado;
+    int resultado, existe_pac, existe_med;
+    Paciente p;
+    Medico m;
     
     strcpy(msg.operacion, "CREATE");
     strcpy(msg.entidad, "RECETA");
@@ -784,6 +1108,24 @@ void crear_receta() {
     printf("\n--- CREAR NUEVA RECETA ---\n");
     printf("Folio: ");
     scanf("%d", &msg.datos.receta.folio);
+    
+    // Verificar si el folio ya existe
+    Mensaje msg_verify;
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "RECETA");
+    msg_verify.id = msg.datos.receta.folio;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    int existe_folio;
+    read(fd_cliente, &existe_folio, sizeof(int));
+    
+    if (existe_folio) {
+        Receta r_temp;
+        read(fd_cliente, &r_temp, sizeof(Receta));
+        printf("\n✗ Error: Ya existe una receta con el folio %d\n", msg.datos.receta.folio);
+        return;
+    }
+    
     limpiar_buffer();
     
     printf("Fecha (YYYY-MM-DD, Enter para hoy): ");
@@ -808,8 +1150,40 @@ void crear_receta() {
     printf("Número de expediente del paciente: ");
     scanf("%d", &msg.datos.receta.num_exp);
     
+    // Verificar que el paciente exista
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "PACIENTE");
+    msg_verify.id = msg.datos.receta.num_exp;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe_pac, sizeof(int));
+    
+    if (!existe_pac) {
+        printf("\n✗ Error: No existe el paciente con expediente %d\n", msg.datos.receta.num_exp);
+        return;
+    }
+    
+    read(fd_cliente, &p, sizeof(Paciente));
+    printf("   Paciente: %s %s\n", p.nombre, p.apellidos);
+    
     printf("Número de cédula del médico: ");
     scanf("%d", &msg.datos.receta.num_ced);
+    
+    // Verificar que el médico exista
+    strcpy(msg_verify.operacion, "VERIFY");
+    strcpy(msg_verify.entidad, "MEDICO");
+    msg_verify.id = msg.datos.receta.num_ced;
+    
+    write(fd_servidor, &msg_verify, sizeof(Mensaje));
+    read(fd_cliente, &existe_med, sizeof(int));
+    
+    if (!existe_med) {
+        printf("\n✗ Error: No existe el médico con cédula %d\n", msg.datos.receta.num_ced);
+        return;
+    }
+    
+    read(fd_cliente, &m, sizeof(Medico));
+    printf("   Médico: %s %s (%s)\n", m.nombre, m.apellidos, m.especialidad);
     
     write(fd_servidor, &msg, sizeof(Mensaje));
     read(fd_cliente, &resultado, sizeof(int));
@@ -817,7 +1191,7 @@ void crear_receta() {
     if (resultado) {
         printf("\n✓ Receta creada exitosamente\n");
     } else {
-        printf("\n✗ Error al crear receta (verifique que existan el paciente y médico)\n");
+        printf("\n✗ Error al crear receta\n");
     }
 }
 
