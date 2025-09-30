@@ -1,0 +1,154 @@
+
+--(2 revision)
+-- BASE DE DATOS HOSPITAL - Vane me mando a corregir
+-- Creación de la base de datos
+CREATE DATABASE IF NOT EXISTS hospital_db;
+USE hospital_db;
+
+-- Tabla PACIENTE
+CREATE TABLE PACIENTE (
+    num_exp INT PRIMARY KEY,
+    nombre VARCHAR(50) NOT NULL,
+    apellidos VARCHAR(100) NOT NULL,
+    fecha_nac DATE NOT NULL,
+    edad INT NOT NULL,
+    direccion VARCHAR(200),
+    peso DECIMAL(5,2),
+    estatura DECIMAL(3,2),
+    sexo CHAR(1) NOT NULL,
+    
+    -- Restricciones
+    CONSTRAINT chk_edad_paciente CHECK (edad >= 18),
+    CONSTRAINT chk_sexo_paciente CHECK (sexo IN ('M', 'F'))
+);
+
+-- Tabla TELEFONOS 
+CREATE TABLE TELEFONOS (
+    id_telefono INT PRIMARY KEY AUTO_INCREMENT,
+    num_exp INT NOT NULL,
+    telefono VARCHAR(20) NOT NULL,
+    tipo_telefono VARCHAR(20) DEFAULT 'personal',
+    
+    -- Clave foránea
+    CONSTRAINT fk_telefono_paciente FOREIGN KEY (num_exp) REFERENCES PACIENTE(num_exp) ON DELETE CASCADE,
+    
+    -- Restricciones
+    CONSTRAINT chk_tipo_telefono CHECK (tipo_telefono IN ('personal', 'trabajo', 'casa', 'emergencia'))
+);
+
+-- Tabla MEDICO
+CREATE TABLE MEDICO (
+    num_ced INT PRIMARY KEY,
+    nombre VARCHAR(50) NOT NULL,
+    apellidos VARCHAR(100) NOT NULL,
+    fecha_nac DATE NOT NULL,
+    edad INT NOT NULL,
+    direccion VARCHAR(200),
+    especialidad VARCHAR(50) NOT NULL,
+    
+    -- Restricciones
+    CONSTRAINT chk_especialidad CHECK (especialidad IN (
+        'medicina general', 
+        'traumatologia', 
+        'cardiologia', 
+        'ginecologia'
+    ))
+);
+
+CREATE TABLE PACIENTE_MEDICO (
+    id_relacion INT PRIMARY KEY AUTO_INCREMENT,
+    num_exp INT NOT NULL,
+    num_ced INT NOT NULL,
+    fecha_asignacion DATE NOT NULL DEFAULT (CURRENT_DATE),
+    estado VARCHAR(20) DEFAULT 'activo',
+    
+    -- Claves foráneas
+    CONSTRAINT fk_pac_med_paciente FOREIGN KEY (num_exp) REFERENCES PACIENTE(num_exp) ON DELETE CASCADE,
+    CONSTRAINT fk_pac_med_medico FOREIGN KEY (num_ced) REFERENCES MEDICO(num_ced) ON DELETE CASCADE,
+    
+    -- Clave compuesta para evitar duplicados
+    UNIQUE KEY uk_paciente_medico (num_exp, num_ced),
+    
+    -- Restricciones
+    CONSTRAINT chk_estado_relacion CHECK (estado IN ('activo', 'inactivo', 'transferido'))
+    );
+
+-- Tabla MEDICAMENTOS
+CREATE TABLE MEDICAMENTOS (
+    num_med INT PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    descrip TEXT,
+    presentacion VARCHAR(50),
+    fecha_caducidad DATE NOT NULL,
+    cantidad INT NOT NULL DEFAULT 0
+);
+
+-- Tabla RECETA 
+CREATE TABLE RECETA (
+    folio INT PRIMARY KEY,
+    fecha_receta DATE NOT NULL DEFAULT (CURRENT_DATE),
+    lugar VARCHAR(100) NOT NULL DEFAULT 'Tapachula, Chiapas',
+    
+    -- foreigns
+    num_exp INT NOT NULL,
+    num_ced INT NOT NULL,
+    CONSTRAINT fk_receta_paciente FOREIGN KEY (num_exp) REFERENCES PACIENTE(num_exp),
+    CONSTRAINT fk_receta_medico FOREIGN KEY (num_ced) REFERENCES MEDICO(num_ced)
+);
+
+-- Tabla DET_RECETA 
+CREATE TABLE DET_RECETA (
+    id_detalle INT PRIMARY KEY AUTO_INCREMENT,
+    folio INT NOT NULL,
+    num_med INT NOT NULL,
+    cantidad_prescrita INT NOT NULL DEFAULT 1,
+    dosis VARCHAR(100),
+    frecuencia VARCHAR(50),
+    duracion VARCHAR(50),
+    
+    -- Claves foráneas
+    CONSTRAINT fk_det_receta_receta FOREIGN KEY (folio) REFERENCES RECETA(folio),
+    CONSTRAINT fk_det_receta_medicamento FOREIGN KEY (num_med) REFERENCES MEDICAMENTOS(num_med),
+    
+    -- Clave compuesta para evitar duplicados
+    UNIQUE KEY uk_det_receta (folio, num_med)
+);
+
+-- TRIGGERS
+DELIMITER //
+
+CREATE TRIGGER trg_edad_paciente 
+    BEFORE INSERT ON PACIENTE 
+    FOR EACH ROW
+BEGIN
+    SET NEW.edad = TIMESTAMPDIFF(YEAR, NEW.fecha_nac, CURDATE());
+END//
+
+CREATE TRIGGER trg_edad_paciente_update 
+    BEFORE UPDATE ON PACIENTE 
+    FOR EACH ROW
+BEGIN
+    SET NEW.edad = TIMESTAMPDIFF(YEAR, NEW.fecha_nac, CURDATE());
+END//
+
+CREATE TRIGGER trg_edad_medico 
+    BEFORE INSERT ON MEDICO 
+    FOR EACH ROW
+BEGIN
+    SET NEW.edad = TIMESTAMPDIFF(YEAR, NEW.fecha_nac, CURDATE());
+END//
+
+CREATE TRIGGER trg_edad_medico_update 
+    BEFORE UPDATE ON MEDICO 
+    FOR EACH ROW
+BEGIN
+    SET NEW.edad = TIMESTAMPDIFF(YEAR, NEW.fecha_nac, CURDATE());
+END//
+
+DESCRIBE PACIENTE;
+DESCRIBE TELEFONOS;
+DESCRIBE MEDICO;
+DESCRIBE PACIENTE_MEDICO;
+DESCRIBE MEDICAMENTOS;
+DESCRIBE RECETA;
+DESCRIBE DET_RECETA;
