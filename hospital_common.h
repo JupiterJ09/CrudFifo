@@ -91,4 +91,4 @@ typedef struct {
     } datos;
 } Mensaje;
 
-#endif // HOSPITAL_H
+#endif 
